@@ -1,0 +1,419 @@
+package fi.dy.masa.funmatica.render.infohud;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import fi.dy.masa.funmatica.data.EntityDataManager;
+import fi.dy.masa.funmatica.config.Configs;
+import fi.dy.masa.funmatica.data.DataManager;
+import fi.dy.masa.funmatica.schematic.placement.SchematicPlacement;
+import fi.dy.masa.funmatica.schematic.placement.SubRegionPlacement;
+import fi.dy.masa.funmatica.schematic.projects.SchematicProject;
+import fi.dy.masa.funmatica.schematic.projects.SchematicVersion;
+import fi.dy.masa.funmatica.selection.AreaSelection;
+import fi.dy.masa.funmatica.selection.Box;
+import fi.dy.masa.funmatica.selection.SelectionManager;
+import fi.dy.masa.funmatica.selection.SelectionMode;
+import fi.dy.masa.funmatica.tool.ToolMode;
+import fi.dy.masa.funmatica.tool.ToolModeData;
+import fi.dy.masa.funmatica.util.EntityUtils;
+import fi.dy.masa.funmatica.util.PasteLayerBehavior;
+import fi.dy.masa.funmatica.util.PositionUtils;
+import fi.dy.masa.funmatica.util.ReplaceBehavior;
+import fi.dy.masa.malilib.config.HudAlignment;
+import fi.dy.masa.malilib.gui.GuiBase;
+import fi.dy.masa.malilib.util.game.BlockUtils;
+import fi.dy.masa.malilib.util.StringUtils;
+
+public class ToolHud extends InfoHud
+{
+    private static final ToolHud INSTANCE = new ToolHud();
+
+    public static final Date DATE = new Date();
+    public static final SimpleDateFormat SIMPLE_DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+
+    protected ToolHud()
+    {
+        super();
+    }
+
+    public static ToolHud getInstance()
+    {
+        return INSTANCE;
+    }
+
+    @Override
+    protected boolean shouldRender()
+    {
+        return true;
+    }
+
+    protected boolean hasEnabledTool()
+    {
+        return Configs.Generic.TOOL_ITEM_ENABLED.getBooleanValue() && EntityUtils.hasToolItem(this.mc.player);
+    }
+
+    @Override
+    protected HudAlignment getHudAlignment()
+    {
+        return (HudAlignment) Configs.InfoOverlays.TOOL_HUD_ALIGNMENT.getOptionListValue();
+    }
+
+    @Override
+    protected double getScaleFactor()
+    {
+        return Configs.InfoOverlays.TOOL_HUD_SCALE.getDoubleValue();
+    }
+
+    @Override
+    protected int getOffsetX()
+    {
+        return Configs.InfoOverlays.TOOL_HUD_OFFSET_X.getIntegerValue();
+    }
+
+    @Override
+    protected int getOffsetY()
+    {
+        return Configs.InfoOverlays.TOOL_HUD_OFFSET_Y.getIntegerValue();
+    }
+
+    @Override
+    protected void updateHudText()
+    {
+        String str;
+        String green = GuiBase.TXT_GREEN;
+        String rst = GuiBase.TXT_RST;
+        boolean hasTool = this.hasEnabledTool();
+
+        List<String> lines = this.lineList;
+
+        if (hasTool && DataManager.getSchematicProjectsManager().hasProjectOpen())
+        {
+            SchematicProject project = DataManager.getSchematicProjectsManager().getCurrentProject();
+
+            lines.add(StringUtils.translate("funmatica.hud.schematic_projects.project_name", green + project.getName() + rst));
+            SchematicVersion version = project.getCurrentVersion();
+
+            if (version != null)
+            {
+                lines.add(StringUtils.translate("funmatica.hud.schematic_projects.current_version", green + version.getVersion() + rst, green + project.getVersionCount() + rst, green + version.getName() + rst));
+                DATE.setTime(version.getTimeStamp());
+                lines.add(StringUtils.translate("funmatica.hud.schematic_projects.current_version_date", green + SIMPLE_DATE_FORMAT.format(DATE) + rst));
+                BlockPos o = project.getOrigin();
+
+                if (Configs.Generic.OBFUSCATE_COORDINATES.getBooleanValue())
+                {
+                    str = "???, ???, ???";
+                }
+                else
+                {
+                    str = String.format("%d, %d, %d", o.getX(), o.getY(), o.getZ());
+                }
+
+                lines.add(StringUtils.translate("funmatica.hud.schematic_projects.origin", green + str + rst));
+            }
+            else
+            {
+                lines.add(StringUtils.translate("funmatica.hud.schematic_projects.no_versions"));
+            }
+
+            SelectionManager sm = DataManager.getSelectionManager();
+            AreaSelection selection = sm.getCurrentSelection();
+
+            if (selection != null && sm.getSelectionMode() == SelectionMode.NORMAL)
+            {
+                String subRegionName = selection.getCurrentSubRegionBoxName();
+
+                if (subRegionName != null)
+                {
+                    lines.add(StringUtils.translate("funmatica.hud.area_selection.selected_sub_region", green + subRegionName + rst));
+                }
+            }
+
+            str = green + Configs.Generic.SELECTION_CORNERS_MODE.getOptionListValue().getDisplayName() + rst;
+            lines.add(StringUtils.translate("funmatica.hud.area_selection.selection_corners_mode", str));
+
+            
+            
+            if (StatusInfoRenderer.getInstance().shouldRenderStatusInfoHud() == false)
+            {
+                lines.add(StringUtils.translate("funmatica.hud.schematic_projects_mode"));
+            }
+
+            return;
+        }
+
+        ToolMode mode = DataManager.getToolMode();
+        String orange = GuiBase.TXT_GOLD;
+        String red = GuiBase.TXT_RED;
+        String white = GuiBase.TXT_WHITE;
+        String aqua = GuiBase.TXT_AQUA;
+        String strYes = green + StringUtils.translate("funmatica.label.yes") + rst;
+        String strNo = GuiBase.TXT_RED + StringUtils.translate("funmatica.label.no") + rst;
+
+        if (hasTool && mode == ToolMode.DELETE)
+        {
+            String strp = ToolModeData.DELETE.getUsePlacement() ? "funmatica.hud.delete.target_mode.placement" : "funmatica.hud.delete.target_mode.area";
+            lines.add(StringUtils.translate("funmatica.hud.delete.target_mode", green + StringUtils.translate(strp) + rst));
+        }
+
+        if (hasTool && mode.getUsesAreaSelection())
+        {
+            SelectionManager sm = DataManager.getSelectionManager();
+            AreaSelection selection = sm.getCurrentSelection();
+
+            if (selection != null)
+            {
+                String name = green + selection.getName() + rst;
+
+                if (sm.getSelectionMode() == SelectionMode.NORMAL)
+                {
+                    lines.add(StringUtils.translate("funmatica.hud.area_selection.selected_area_normal", name));
+                }
+                else
+                {
+                    lines.add(StringUtils.translate("funmatica.hud.area_selection.selected_area_simple", name));
+                }
+
+                String strOr;
+                BlockPos o = selection.getExplicitOrigin();
+
+                if (o == null)
+                {
+                    o = selection.getEffectiveOrigin();
+                    strOr = StringUtils.translate("funmatica.gui.label.origin.auto");
+                }
+                else
+                {
+                    strOr = StringUtils.translate("funmatica.gui.label.origin.manual");
+                }
+                int count = selection.getAllSubRegionBoxes().size();
+
+                if (Configs.Generic.OBFUSCATE_COORDINATES.getBooleanValue())
+                {
+                    str = String.format("???, ???, ??? %s[%s%s%s]", rst, orange, strOr, rst);
+                }
+                else
+                {
+                    str = String.format("%d, %d, %d %s[%s%s%s]", o.getX(), o.getY(), o.getZ(), rst, orange, strOr, rst);
+                }
+
+                String strOrigin = StringUtils.translate("funmatica.hud.area_selection.origin", green + str + rst);
+                String strBoxes = StringUtils.translate("funmatica.hud.area_selection.box_count", green + count + rst);
+
+                lines.add(strOrigin + " - " + strBoxes);
+
+                String subRegionName = selection.getCurrentSubRegionBoxName();
+                Box box = selection.getSelectedSubRegionBox();
+
+                if (subRegionName != null && box != null)
+                {
+                    lines.add(StringUtils.translate("funmatica.hud.area_selection.selected_sub_region", green + subRegionName + rst));
+                    BlockPos p1 = box.getPos1();
+                    BlockPos p2 = box.getPos2();
+
+                    if (p1 != null && p2 != null)
+                    {
+                        BlockPos size = PositionUtils.getAreaSizeFromRelativeEndPositionAbs(p2.subtract(p1));
+                        String strDim = green + String.format("%dx%dx%d", size.getX(), size.getY(), size.getZ()) + rst;
+                        String strp1;
+                        String strp2;
+
+                        if (Configs.Generic.OBFUSCATE_COORDINATES.getBooleanValue())
+                        {
+                            strp1 = green + "???, ???, ???" + rst;
+                            strp2 = green + "???, ???, ???" + rst;
+                        }
+                        else
+                        {
+                            strp1 = green + String.format("%d, %d, %d", p1.getX(), p1.getY(), p1.getZ()) + rst;
+                            strp2 = green + String.format("%d, %d, %d", p2.getX(), p2.getY(), p2.getZ()) + rst;
+                        }
+
+                        lines.add(StringUtils.translate("funmatica.hud.area_selection.dimensions_position", strDim, strp1, strp2));
+                    }
+                }
+            }
+
+            if (mode.getUsesBlockPrimary())
+            {
+                BlockState state = mode.getPrimaryBlock();
+
+                if (state != null)
+                {
+                    lines.add(StringUtils.translate("funmatica.tool_hud.block_1", this.getBlockString(state)));
+                }
+            }
+
+            if (mode.getUsesBlockSecondary())
+            {
+                BlockState state = mode.getSecondaryBlock();
+
+                if (state != null)
+                {
+                    lines.add(StringUtils.translate("funmatica.tool_hud.block_2", this.getBlockString(state)));
+                }
+            }
+
+            str = green + Configs.Generic.SELECTION_CORNERS_MODE.getOptionListValue().getDisplayName() + rst;
+            lines.add(StringUtils.translate("funmatica.hud.area_selection.selection_corners_mode", str));
+        }
+        else if ((hasTool || mode == ToolMode.REBUILD) && mode.getUsesSchematic())
+        {
+            SchematicPlacement schematicPlacement = DataManager.getSchematicPlacementManager().getSelectedSchematicPlacement();
+
+            if (schematicPlacement != null)
+            {
+                str = StringUtils.translate("funmatica.hud.schematic_placement.selected_placement");
+                lines.add(String.format("%s: %s%s%s", str, green, schematicPlacement.getName(), rst));
+
+                str = StringUtils.translate("funmatica.hud.schematic_placement.sub_region_count");
+                int count = schematicPlacement.getSubRegionCount();
+                String strCount = String.format("%s: %s%d%s", str, green, count, rst);
+
+                str = StringUtils.translate("funmatica.hud.schematic_placement.sub_regions_modified");
+                String strTmp = schematicPlacement.isRegionPlacementModified() ? strYes : strNo;
+                lines.add(strCount + String.format(" - %s: %s", str, strTmp));
+
+                BlockPos or = schematicPlacement.getOrigin();
+
+                if (Configs.Generic.OBFUSCATE_COORDINATES.getBooleanValue())
+                {
+                    str = "???, ???, ???";
+                }
+                else
+                {
+                    str = String.format("%d, %d, %d", or.getX(), or.getY(), or.getZ());
+                }
+
+                lines.add(StringUtils.translate("funmatica.hud.area_selection.origin", green + str + rst));
+
+                BlockState state = mode.getPrimaryBlock();
+                ItemStack stack = this.mc.player != null ? this.mc.player.getMainHandItem() : ItemStack.EMPTY;
+
+                if (state != null && mode == ToolMode.REBUILD &&
+                    (stack.isEmpty() || EntityUtils.hasToolItemInHand(this.mc.player, InteractionHand.MAIN_HAND)))
+                {
+                    lines.add(StringUtils.translate("funmatica.tool_hud.block_1", this.getBlockString(state)));
+                }
+
+                SubRegionPlacement placement = schematicPlacement.getSelectedSubRegionPlacement();
+
+                if (placement != null)
+                {
+                    String areaName = placement.getName();
+                    str = StringUtils.translate("funmatica.hud.schematic_placement.selected_sub_region");
+                    String str2 = StringUtils.translate("funmatica.hud.schematic_placement.sub_region_modified");
+                    strTmp = placement.isRegionPlacementModifiedFromDefault() ? strYes : strNo;
+                    lines.add(String.format("%s: %s%s%s - %s: %s", str, green, areaName, rst, str2, strTmp));
+
+                    or = placement.getPos();
+
+                    if (Configs.Generic.OBFUSCATE_COORDINATES.getBooleanValue())
+                    {
+                        str = "???, ???, ???";
+                    }
+                    else
+                    {
+                        or = PositionUtils.getTransformedBlockPos(or, schematicPlacement.getMirror(), schematicPlacement.getRotation());
+                        or = or.offset(schematicPlacement.getOrigin());
+                        str = String.format("%d, %d, %d", or.getX(), or.getY(), or.getZ());
+                    }
+
+                    lines.add(StringUtils.translate("funmatica.hud.schematic_placement.sub_region_origin", green + str + rst));
+                }
+
+                if (mode == ToolMode.PASTE_SCHEMATIC)
+                {
+                    ReplaceBehavior replace = (ReplaceBehavior) Configs.Generic.PASTE_REPLACE_BEHAVIOR.getOptionListValue();
+                    str = replace.getDisplayName();
+
+                    if (replace == ReplaceBehavior.NONE)
+                    {
+                        str = red + str + rst;
+                    }
+                    else
+                    {
+                        str = orange + str + rst;
+                    }
+
+                    lines.add(StringUtils.translate("funmatica.hud.misc.schematic_paste.replace_mode", str));
+
+                    PasteLayerBehavior layers = (PasteLayerBehavior) Configs.Generic.PASTE_LAYER_BEHAVIOR.getOptionListValue();
+                    str = layers.getDisplayName();
+
+                    if (layers == PasteLayerBehavior.ALL)
+                    {
+                        str = green + str + rst;
+                    }
+                    else
+                    {
+                        str = aqua + str + rst;
+                    }
+
+                    lines.add(StringUtils.translate("funmatica.hud.misc.schematic_paste.layer_mode", str));
+
+                    str = Configs.Generic.PASTE_NBT_BEHAVIOR.getOptionListValue().getDisplayName();
+
+                    if (EntityDataManager.getInstance().hasServuxServer()
+                        && Configs.Generic.PASTE_USING_SERVUX.getBooleanValue()
+                        && !Configs.Generic.PASTE_USING_COMMANDS_IN_SP.getBooleanValue())
+                    {
+                        str = orange + "Servux" + rst;
+                    }
+
+                    lines.add(StringUtils.translate("funmatica.hud.misc.schematic_paste.data_restore_mode", str));
+
+                    String strVal = Configs.Generic.PASTE_IGNORE_INVENTORY.getBooleanValue() ? strYes : strNo;
+                    lines.add(StringUtils.translate("funmatica.hud.misc.schematic_paste.ignore_inventory_contents", strVal));
+                }
+            }
+            else
+            {
+                String strTmp = "<" + StringUtils.translate("funmatica.label.none_lower") + ">";
+                str = StringUtils.translate("funmatica.hud.schematic_placement.selected_placement");
+                lines.add(String.format("%s: %s%s%s", str, white, strTmp, rst));
+            }
+        }
+
+        if (hasTool || mode == ToolMode.REBUILD)
+        {
+            str = StringUtils.translate("funmatica.hud.selected_mode");
+            String modeName = mode.getName();
+
+            if (mode == ToolMode.REBUILD)
+            {
+                modeName = orange + modeName + rst;
+            }
+
+            lines.add(String.format("%s [%s%d%s/%s%d%s]: %s%s%s", str, green, mode.ordinal() + 1, white,
+                    green, ToolMode.values().length, white, green, modeName, rst));
+        }
+    }
+
+    protected String getBlockString(BlockState state)
+    {
+        String strBlock;
+
+        String green = GuiBase.TXT_GREEN;
+        String rst = GuiBase.TXT_RST;
+
+        strBlock = green + state.getBlock().getName().getString() + rst;
+        Optional<Direction> facing = BlockUtils.getFirstPropertyFacingValue(state);
+
+        if (facing.isPresent())
+        {
+            String gold = GuiBase.TXT_GOLD;
+            String strFacing = gold + facing.get().name().toLowerCase() + rst;
+            strBlock += " - " + StringUtils.translate("funmatica.tool_hud.facing", strFacing);
+        }
+
+        return strBlock;
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "funmatica:block/white_glass_fallback"
+    }
+  }
+}

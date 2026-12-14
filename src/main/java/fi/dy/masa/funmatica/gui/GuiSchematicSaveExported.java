@@ -1,0 +1,134 @@
+package fi.dy.masa.funmatica.gui;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import fi.dy.masa.malilib.gui.GuiBase;
+import fi.dy.masa.malilib.gui.Message.MessageType;
+import fi.dy.masa.malilib.gui.button.ButtonBase;
+import fi.dy.masa.malilib.gui.button.IButtonActionListener;
+import fi.dy.masa.malilib.gui.widgets.WidgetFileBrowserBase.DirectoryEntryType;
+import fi.dy.masa.malilib.util.FileNameUtils;
+import fi.dy.masa.malilib.util.FileUtils;
+import fi.dy.masa.malilib.util.StringUtils;
+import fi.dy.masa.funmatica.data.DataManager;
+import fi.dy.masa.funmatica.gui.GuiSchematicManager.ExportType;
+import fi.dy.masa.funmatica.util.FileType;
+import fi.dy.masa.funmatica.util.WorldUtils;
+
+public class GuiSchematicSaveExported extends GuiSchematicSaveBase
+{
+    private final ExportType exportType;
+    private final DirectoryEntryType type;
+    private final Path dirSource;
+    private final String inputFileName;
+
+    public GuiSchematicSaveExported(DirectoryEntryType type, Path dirSource, String inputFileName, ExportType exportType)
+    {
+        super(null);
+
+        this.exportType = exportType;
+        this.type = type;
+        this.dirSource = dirSource;
+        this.inputFileName = inputFileName;
+        this.defaultText = FileUtils.getNameWithoutExtension(inputFileName);
+        this.title = StringUtils.translate("funmatica.gui.title.save_exported_schematic", exportType.getDisplayName(), inputFileName);
+        this.useTitleHierarchy = false;
+    }
+
+    @Override
+    public String getBrowserContext()
+    {
+        return "schematic_save_exported";
+    }
+
+    @Override
+    public Path getDefaultDirectory()
+    {
+        return DataManager.getSchematicsBaseDirectory();
+    }
+
+    @Override
+    protected IButtonActionListener createButtonListener(ButtonType type)
+    {
+        return new ButtonListener(type, this);
+    }
+
+    private record ButtonListener(ButtonType type, GuiSchematicSaveExported gui)
+            implements IButtonActionListener
+    {
+        @Override
+        public void actionPerformedWithButton(ButtonBase button, int mouseButton)
+        {
+            if (this.type == ButtonType.SAVE)
+            {
+                Path dir = this.gui.getListWidget().getCurrentDirectory();
+                String fileName = FileNameUtils.generateSimpleUnicodeSafeFileName(this.gui.getTextFieldText());
+
+                if (FileNameUtils.doesFileNameContainIllegalCharacters(fileName))
+                {
+                    fileName = FileNameUtils.generateSafeFileName(fileName);
+                }
+
+                if (!Files.isDirectory(dir))
+                {
+                    this.gui.addMessage(MessageType.ERROR, "funmatica.error.schematic_save.invalid_directory", dir.toAbsolutePath());
+                    return;
+                }
+
+                if (fileName.isEmpty())
+                {
+                    this.gui.addMessage(MessageType.ERROR, "funmatica.error.schematic_save.invalid_schematic_name", fileName);
+                    return;
+                }
+
+                if (this.gui.type == DirectoryEntryType.FILE)
+                {
+                    Path inDir = this.gui.dirSource;
+                    String inFile = FileNameUtils.generateSimpleUnicodeSafeFileName(this.gui.inputFileName);
+                    boolean override = GuiBase.isShiftDown();
+                    boolean ignoreEntities = this.gui.checkboxIgnoreEntities.isChecked();
+
+                    if (FileNameUtils.doesFileNameContainIllegalCharacters(inFile))
+                    {
+                        inFile = FileNameUtils.generateSafeFileName(inFile);
+                    }
+
+                    FileType fileType = FileType.fromFile(inDir.resolve(inFile));
+
+                    if (fileType == FileType.FUNMATICA_SCHEMATIC)
+                    {
+                        if (this.gui.exportType == ExportType.V6_LITEMATIC)
+                        {
+                            if (WorldUtils.convertFunmaticaSchematicToV6FunmaticaSchematic(inDir, inFile, dir, fileName, ignoreEntities, override, this.gui))
+                            {
+                                this.gui.addMessage(MessageType.SUCCESS, "funmatica.message.litematic_downgrade_exported_as", fileName);
+                                this.gui.getListWidget().refreshEntries();
+                            }
+                        }
+                        else if (this.gui.exportType == ExportType.SCHEMATIC)
+                        {
+                            if (WorldUtils.convertFunmaticaSchematicToSchematicaSchematic(inDir, inFile, dir, fileName, ignoreEntities, override, this.gui))
+                            {
+                                this.gui.addMessage(MessageType.SUCCESS, "funmatica.message.schematic_exported_as", fileName);
+                                this.gui.getListWidget().refreshEntries();
+                            }
+                        }
+                        else if (this.gui.exportType == ExportType.VANILLA)
+                        {
+                            if (WorldUtils.convertFunmaticaSchematicToVanillaStructure(inDir, inFile, dir, fileName, ignoreEntities, override, this.gui))
+                            {
+                                this.gui.addMessage(MessageType.SUCCESS, "funmatica.message.schematic_exported_as", fileName);
+                                this.gui.getListWidget().refreshEntries();
+                            }
+                        }
+
+                        return;
+                    }
+                }
+
+                this.gui.addMessage(MessageType.ERROR, "funmatica.error.schematic_export.unsupported_type", this.gui.inputFileName);
+            }
+        }
+    }
+}

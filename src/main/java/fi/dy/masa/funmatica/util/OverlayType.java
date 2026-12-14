@@ -1,0 +1,27 @@
+package fi.dy.masa.funmatica.util;
+
+public enum OverlayType
+{
+    NONE            (0),
+    MISSING         (1),
+    EXTRA           (2),
+    WRONG_STATE     (3),
+    WRONG_BLOCK     (4),
+    DIFF_BLOCK      (5);
+
+    private final int priority;
+
+    OverlayType(int priority)
+    {
+        this.priority = priority;
+    }
+
+    
+
+
+
+    public int getRenderPriority()
+    {
+        return this.priority;
+    }
+}

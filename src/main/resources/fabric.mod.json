@@ -1,0 +1,44 @@
+{
+    "schemaVersion": 1,
+    "id": "funmatica",
+    "name": "Funmatica",
+    "version": "${mod_version}",
+    "description": "A modern schematic mod for LiteLoader, Rift, Fabric etc.",
+    "authors": [
+        "masa"
+    ],
+    "contributors": [
+        "Sakura-Ryoko"
+    ],
+    "contact": {
+        "homepage": "https://www.curseforge.com/minecraft/mc-mods/funmatica",
+        "issues": "https://github.com/maruohon/funmatica/issues",
+        "sources": "https://github.com/maruohon/funmatica",
+        "twitter": "https://twitter.com/maruohon",
+        "discord": "https://discordapp.com/channels/211786369951989762/453662800460644354/"
+    },
+    "license": "LGPLv3",
+    "icon": "assets/funmatica/icon.png",
+
+    "environment": "client",
+    "entrypoints": {
+        "main": [
+            "fi.dy.masa.funmatica.Funmatica"
+        ],
+        "modmenu": [
+            "fi.dy.masa.funmatica.compat.modmenu.ModMenuImpl"
+        ]
+    },
+    "mixins": [
+        "mixins.funmatica.json"
+    ],
+    "accessWidener": "funmatica.accesswidener",
+
+    "depends": {
+        "minecraft": ">=26.3 <26.4",
+        "malilib": ">=0.30.3- <0.31.0-"
+    },
+    "breaks": {
+        "malilib": "<0.30.3-"
+    }
+}
